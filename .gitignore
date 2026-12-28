@@ -1,0 +1,36 @@
+# ---- Maven / Java ----
+target/
+*.class
+*.jar
+*.war
+out/
+build/
+
+# ---- IDE（不提交个人配置） ----
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+nbproject/
+
+# ---- 本地敏感配置与密钥（严禁提交） ----
+.env
+src/main/resources/db-local.properties
+*.jks
+*.keystore
+*.pem
+
+# ---- 本地数据库与日志 ----
+*.log
+logs/
+*.sql.bak
+dump/
+
+# ---- 操作系统 ----
+.DS_Store
+Thumbs.db
+desktop.ini
