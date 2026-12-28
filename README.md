@@ -1,265 +1,194 @@
-# 游戏陪玩订单与评价平台（JavaEE 期末大作业 · H.3B）
+# GamePal · 游戏陪玩订单与评价系统
 
-> 选题：H.3B 游戏陪玩订单与评价 —— 陪玩账号 / 下单 / 接单 / 评价 / 结算
->
-> 技术栈：Java 17+ · Spring Boot 3.5.6 · Spring MVC · Spring Data JPA · Hibernate · H2 数据库 · Thymeleaf · 原生 CSS/JS
+> 课程：**Java EE 及高级开发课程设计**
+> 选题：**游戏陪玩订单与评价**（题库编号 H.3B）
+> 作者：张燚宽 · 学号 **24110741096** · 班级 24软工二班
 
----
+基于 **Java EE 8（`javax.servlet` 4.0.1）+ JSP + JSTL + JDBC + Tomcat 9 + MySQL 8** 实现的服务交易平台。
+业务闭环为「陪玩师上架 → 玩家下单 → 陪玩师接单/完成 → 玩家评价 → 管理员统计」，
+覆盖 **5 张表、3 个角色、1 条主流程**。
 
-## 一、项目简介
-
-本项目是一个可直接运行的 Java Web 应用，包含登录、数据看板、陪玩账号管理、订单下单与接单、订单评价、平台结算等完整业务闭环。
-数据库使用 H2 文件数据库，**不需要单独安装 MySQL**，第一次启动会自动创建表并写入演示数据。
-
-功能与选题要求的对应关系：
-
-| 选题要求 | 实现位置 |
-| --- | --- |
-| 陪玩账号 | `陪玩账号`页面：游戏、区服、段位、单价、在线状态、绑定陪玩师账号，支持增删改查 |
-| 下单 | `订单中心`页面：玩家选择在线陪玩、填写时长与备注，自动按“单价 × 时长”计算金额 |
-| 接单 | 陪玩师登录后在订单中心点击“接单”，订单状态变为“服务中” |
-| 评价 | `评价管理`页面：玩家对已完成订单打 1~5 星并填写文字评价，一单只能评价一次 |
-| 结算 | `结算管理`页面：管理员对已完成订单发起结算，平台抽成 10%，其余为陪玩收入 |
-| 登录与数据查看 | 登录页 + Session 登录拦截器；所有页面按角色显示不同数据 |
+> ⚠️ **技术基线写死：必须使用 Tomcat 9，不支持 Tomcat 10+**。
+> Tomcat 10 属于 Jakarta EE，包名为 `jakarta.*`；本项目所有 Servlet / Filter / JSP 一律使用 `javax.servlet.*`。
+> 若误用 Tomcat 10，启动会抛 `ClassNotFoundException: jakarta.servlet.http.HttpServlet`。
 
 ---
 
-## 二、演示账号
+## 一、技术栈
 
-密码统一为 **123456**。
-
-| 账号 | 密码 | 角色 | 能做什么 |
-| --- | --- | --- | --- |
-| `admin` | 123456 | 管理员 | 看全部数据、管理陪玩账号、处理结算、取消订单 |
-| `player01` | 123456 | 玩家（小星） | 下单、查看自己的订单、评价订单 |
-| `player02` | 123456 | 玩家（阿豪） | 同上 |
-| `companion01` | 123456 | 陪玩师（夜风 / 王者荣耀） | 接单、完成订单、查看自己的评价与收入 |
-| `companion02` | 123456 | 陪玩师（小鹿 / 英雄联盟） | 同上 |
-| `companion03` | 123456 | 陪玩师（阿凯 / 和平精英） | 同上 |
-| `companion04` | 123456 | 陪玩师（糖糖 / 永劫无间） | 同上 |
-
-登录页提供“一键填充演示账号”的按钮，可直接点击体验不同角色。
+| 组件 | 版本 | 说明 |
+| --- | --- | --- |
+| JDK | 11（Maven 编译级别 11） | 实测 JDK 11 / 17 均可编译运行 |
+| Servlet / JSP | Java EE 8，`javax.servlet-api` 4.0.1、`javax.servlet.jsp-api` 2.3.3 | 由 Tomcat 9 提供，`provided` 作用域 |
+| JSTL | 1.2 | 页面循环与条件渲染 |
+| Tomcat | **9.0.x** | 不支持 10+ |
+| MySQL | 8.0.x | 字符集 `utf8mb4`，InnoDB |
+| 构建 | Maven（`war` 打包，`finalName=gamepal`） | `mvn -DskipTests package` |
+| 部署 | Dockerfile + docker-compose（可选） | `tomcat:9.0-jdk11-temurin` |
+| 前端 | 原生 HTML / CSS / JS | 无前端框架，`src/main/webapp/static` |
 
 ---
 
-## 三、运行环境
+## 二、目录结构
 
-本机已确认可用的环境：
-
-- JDK：24（项目按 Java 17 语法编译，JDK 17/21/24 均可运行）
-- Maven：3.9.16
-- IDE：IntelliJ IDEA 2025.2、VS Code
-- 无需 MySQL，无需 Tomcat（Spring Boot 内置）
-
-**首次运行需要联网下载 Maven 依赖**，之后可离线运行。
-
----
-
-## 四、启动方式（三选一）
-
-### 方式 1：双击 `start.bat`（最简单）
-
-项目根目录下的 `start.bat` 会自动启动已打包好的 jar，并打开浏览器访问 <http://localhost:8080>。
-如果 `target` 目录不存在，脚本会自动改用 Maven 启动。
-
-### 方式 2：IntelliJ IDEA 2025.2（本机已配置完成）
-
-本机的 IDEA 2025.2（`C:\Program Files\JetBrains\IntelliJ IDEA 2025.2`）已按下面配置好，
-打开项目后直接按 **Shift + F10** 即可运行。
-
-**已完成的配置**
-
-| 项目 | 值 |
-| --- | --- |
-| 项目导入方式 | Maven（模块名 `game-companion-platform`，依赖已从 `C:\Users\ZYK18\.m2` 加载） |
-| Project SDK | `24`（`E:\Java\Program Files\Java\jdk-24`，Oracle OpenJDK 24.0.2） |
-| Project Language Level | `17`（与 `pom.xml` 的 `java.version=17` 一致） |
-| 运行配置 | `GameCompanionApplication`（Application 类型，主类 `com.example.gamecompanion.GameCompanionApplication`，工作目录为项目根目录） |
-| 编码 | UTF-8 |
-
-**运行步骤**
-
-1. 双击桌面/开始菜单的 IntelliJ IDEA 2025.2，打开项目文件夹 `GameCompanionPlatform`
-   （已打开过的话会出现在欢迎页的最近项目里）。
-2. 等待右下角 Maven 导入 / 索引进度条结束。
-3. 右上角运行配置下拉框选择 **`GameCompanionApplication`**，点击绿色三角 ▶（或按 **Shift + F10**）。
-4. 控制台出现 `Started GameCompanionApplication` 后，浏览器访问 <http://localhost:8080>，
-   用 `admin / 123456` 登录。
-
-**如果右侧 Maven 面板出现红色报错**
-
-点击 Maven 面板左上角的 **Reload All Maven Projects**（刷新图标）重新导入即可。
-
-**如果提示 “Project SDK is not defined”**
-
-打开 **File → Project Structure → Project**，把 SDK 选为 `24`（即 `E:\Java\Program Files\Java\jdk-24`），
-Language Level 选 **17**，点 OK。
-
-### 方式 3：VS Code（本机已配置完成）
-
-本机 VS Code 已按下面的步骤配置好，直接按 **第 3 步** 运行即可。
-
-**1. 已安装的扩展**（`redhat.java`、`vscjava.vscode-java-debug`、`vscjava.vscode-maven`、`vscjava.vscode-java-dependency`、`vscjava.vscode-java-pack`）
-
-**2. 已写入的配置**
-
-- 全局 `settings.json`（`Ctrl + Shift + P` → `Preferences: Open User Settings (JSON)`）：
-
-```json
-{
-  "java.configuration.runtimes": [
-    { "name": "JavaSE-24", "path": "E:\\Java\\Program Files\\Java\\jdk-24", "default": true }
-  ],
-  "java.jdt.ls.java.home": "E:\\Java\\Program Files\\Java\\jdk-24",
-  "maven.executable.path": "C:\\Users\\ZYK18\\apache-maven-3.9.16\\bin\\mvn.cmd",
-  "java.configuration.updateBuildConfiguration": "automatic"
-}
+```
+javaee-cd-2026-24110741096-zhangyikuan
+├── pom.xml                          Maven 构建（war，JDK 11）
+├── Dockerfile                       基于 tomcat:9.0-jdk11-temurin
+├── docker-compose.yml               MySQL 8 + app 两容器编排
+├── .env.example                     环境变量示例（MYSQL_ROOT_PASSWORD）
+├── .gitignore                       排除编译产物、IDE 配置、本地密码与日志
+├── README.md                        本文件
+├── AI_LOG.md                        AI 协作留痕（时间/工具/目的/提示要点/产出/采纳情况）
+├── db/
+│   ├── 01_schema.sql                建库建表（5 张表 + 索引 + 外键）
+│   └── 02_data.sql                  演示账号、陪玩师、服务、订单、评价
+├── docs/
+│   ├── 需求/需求规格说明书.md        角色、用例、功能/非功能清单、验收标准
+│   ├── 设计/架构设计说明书.md        分层图、模块图、部署图、ADR
+│   ├── 设计/数据库设计说明书.md      表结构、字段、索引、约束、ER 关系
+│   ├── 设计/接口清单.md              Servlet 路由与参数、状态码、错误约定
+│   ├── 测试/测试用例集.md            主流程 + 异常路径用例
+│   ├── 测试/测试报告.md              执行结果、缺陷统计
+│   ├── 测试/缺陷登记与回归记录.md     缺陷清单与回归结论
+│   └── 实验报告/                    课程 8 次实验报告（docx）
+└── src/main/
+    ├── java/cn/edu/zyk/gamepal/
+    │   ├── common/                  DBUtil、OrderNoGenerator、PageResult、DaoException
+    │   ├── entity/                  User、Companion、GameService、Order、Review
+    │   ├── dao/                     UserDao、CompanionDao、ServiceDao、OrderDao、ReviewDao
+    │   ├── service/                 UserService、CompanionService、OrderService、ReviewService
+    │   └── web/                     Servlet 与 filter（Encoding/Auth/Role）
+    ├── resources/db.properties     数据库连接（密码用环境变量注入）
+    └── webapp/
+        ├── WEB-INF/web.xml         过滤器与错误页声明
+        ├── WEB-INF/views/          JSP 视图（companion / order / review / admin / error）
+        ├── login.jsp  index.jsp
+        └── static/css/style.css
 ```
 
-- 项目内 `.vscode/settings.json` 与 `.vscode/launch.json` 已随项目提供，
-  `launch.json` 的启动项名为 **“启动游戏陪玩平台（GameCompanionApplication）”**。
+---
 
-**3. 运行**
+## 三、数据库初始化（一键建库）
 
-1. 用 VS Code 打开文件夹 `GameCompanionPlatform`（**File → Open Folder**）。
-2. 等右下角 Java 项目导入完成（状态栏显示 `Java: Ready`）。
-3. 按 **F5**，选择 **“启动游戏陪玩平台（GameCompanionApplication）”**；
-   或打开 `GameCompanionApplication.java` 点击 `main` 上方的 **Run**；
-   也可以在终端执行 `mvn spring-boot:run`。
-4. 终端出现 `Started GameCompanionApplication` 后，浏览器访问 <http://localhost:8080>。
-
-**4. 如果 Java 插件报 “A bundle is already installed with the name org.objectweb.asm”**
-
-这是 Java Test Runner 扩展与 Java 语言服务器自带的 ASM 版本重复导致的。
-本机已执行 `code --uninstall-extension vscjava.vscode-java-test` 卸载该扩展，
-**重启一次 VS Code**（关闭所有窗口后重新打开）即可彻底消失，不影响项目编译与运行。
-
-### 方式 4：纯命令行
+数据库名 `gamepal`，共 5 张表：`sys_user`、`companion`、`game_service`、`orders`、`review`。
 
 ```bash
-cd C:\Users\ZYK18\Desktop\GameCompanionPlatform
-mvn spring-boot:run
+# 1) 建库建表
+mysql -uroot -p < db/01_schema.sql
+# 2) 写入演示数据（演示账号 / 陪玩师 / 服务 / 订单 / 评价）
+mysql -uroot -p < db/02_data.sql
 ```
 
-或先打包再运行：
+- `01_schema.sql` 自带 `CREATE DATABASE IF NOT EXISTS gamepal`，可直接执行。
+- `02_data.sql` 会先清空 5 张表再插入，可反复执行以重置演示数据。
+- 密码存储规则：`password_hash = SHA2(CONCAT(salt, 明文), 256)`，脚本内用 `SHA2()` 现算，不落明文。
+
+### 演示账号（明文密码仅供教学演示）
+
+| 账号 | 明文密码 | 角色 | 说明 |
+| --- | --- | --- | --- |
+| `admin` | `admin123` | 管理员（role=9） | 订单总览、评价总览、平台统计 |
+| `player_zyk` | `12345678` | 玩家（role=1） | 浏览陪玩师、下单、评价 |
+| `beicheng` | `abc12345` | 陪玩师（role=2） | 接单、开始服务、完成订单、回复评价 |
+
+---
+
+## 四、运行步骤
+
+### 4.0 先配置数据库密码（必做）
+
+`src/main/resources/db.properties` 中 **不保存真实密码**，启动前用环境变量注入：
+
+```powershell
+# PowerShell（Windows）
+$env:DB_PASSWORD="你的MySQL密码"
+```
+
+```bat
+:: CMD（Windows）
+set DB_PASSWORD=你的MySQL密码
+```
+
+```bash
+# Linux / macOS
+export DB_PASSWORD=你的MySQL密码
+```
+
+> 也支持 `DB_URL`、`DB_USER` 覆盖默认连接串与账号（Docker 部署即用此方式）。
+
+### 4.1 方式一：Tomcat 9 部署 war（推荐，符合课程技术基线）
 
 ```bash
 mvn -DskipTests package
-java -jar target\game-companion-platform-1.0.0.jar
+# 产物：target/gamepal.war
+# 复制到 %CATALINA_HOME%\webapps\gamepal.war，启动 Tomcat 9
+# 访问 http://localhost:8080/gamepal/
 ```
 
-启动后浏览器访问 <http://localhost:8080>。
+### 4.2 方式二：IDEA + Tomcat 9 运行配置
 
----
+1. `File → Project Structure → SDK` 选择 JDK 11（或 17），Language Level 选 11；
+2. `Run → Edit Configurations → + → Tomcat Server → Local`，Application server 选 Tomcat 9 目录；
+3. `Deployment` 页添加 `gamepal:war exploded`，Application context 填 `/gamepal`；
+4. 启动后访问 <http://localhost:8080/gamepal/>。
 
-## 五、页面与操作说明
+### 4.3 方式三：Docker Compose（MySQL + 应用一键起）
 
-1. **登录页 `/login`**：账号密码登录；登录失败会提示“账号不存在 / 密码错误 / 账号被禁用”。
-2. **数据看板 `/`**：
-   - 陪玩账号数、在线数、玩家数；
-   - 订单总数与各状态数量、完成流水；
-   - 平均评分、最新订单、陪玩评分榜；
-   - “我的数据”按角色展示：管理员看待结算与抽成，玩家看消费与待评价，陪玩师看接单与收入。
-3. **陪玩账号 `/companions`**：所有角色可浏览；管理员可新增、编辑、上线/下线、删除（有订单或评价的账号不允许删除）。
-4. **订单中心 `/orders`**：
-   - 玩家：选择在线陪玩 → 填写时长 → 下单，页面实时显示预计金额；
-   - 陪玩师：只看到分配给自己的订单，可“接单”“完成订单”；
-   - 玩家：待接单状态下可取消订单；
-   - 顶部标签可按状态筛选订单。
-5. **评价管理 `/reviews`**：玩家对已完成且未评价的订单打 1~5 星；陪玩师查看自己收到的评价；页面包含评分分布图。
-6. **结算管理 `/settlements`**：管理员对已完成订单点击“立即结算”，系统自动计算：
-   - 平台抽成 = 订单金额 × 10%
-   - 陪玩收入 = 订单金额 − 平台抽成
-   陪玩师可查看自己的结算记录和累计收入。
-
-业务流程建议按以下顺序体验：
-
-```
-admin 登录 → 查看陪玩账号
-player01 登录 → 订单中心下单
-companion01 登录 → 接单 → 完成订单
-player01 登录 → 评价管理提交评价
-admin 登录 → 结算管理发起结算
+```bash
+copy .env.example .env      # 修改其中的 MYSQL_ROOT_PASSWORD
+docker compose up -d --build
+# 访问 http://localhost:8080/  （容器内 war 部署为 ROOT）
 ```
 
----
+`docker-compose.yml` 会把 `db/` 挂载到 MySQL 初始化目录，首次启动自动建库建表并灌入演示数据。
 
-## 六、接口（JSON，登录后可在浏览器直接访问）
+### 4.4 健康检查
 
 | 地址 | 说明 |
 | --- | --- |
-| `http://localhost:8080/api/stats` | 平台统计数据 |
-| `http://localhost:8080/api/companions` | 陪玩账号列表 |
-| `http://localhost:8080/api/orders` | 订单列表（含是否评价 / 是否结算） |
-
-> 这些接口同样受登录拦截器保护，需先在浏览器登录。
+| `/gamepal/health` | 返回 `{"status":"UP","db":"UP","version":"1.0.0"}`，数据库不可用时返回 503 |
+| `/gamepal/hello?name=张燚宽` | 环境自检页，输出服务器时间与实例哈希 |
 
 ---
 
-## 七、数据库
+## 五、功能与页面
 
-- 数据库文件：项目根目录 `data/game_companion.mv.db`
-- 控制台：<http://localhost:8080/h2-console>
-  - JDBC URL：`jdbc:h2:file:./data/game_companion`
-  - 用户名：`sa`，密码留空
-- 重置演示数据：停止项目 → 删除 `data` 文件夹 → 重新启动，系统会自动重建并写入示例数据。
-
----
-
-## 八、项目结构
-
-```
-GameCompanionPlatform
-├─ pom.xml                                  Maven 依赖配置
-├─ start.bat                                一键启动脚本
-├─ data/                                    H2 数据库文件（自动生成）
-└─ src/main
-   ├─ java/com/example/gamecompanion
-   │  ├─ GameCompanionApplication.java      启动类
-   │  ├─ config
-   │  │  ├─ LoginInterceptor.java           登录拦截器
-   │  │  └─ WebConfig.java                  注册拦截器、放行静态资源
-   │  ├─ controller
-   │  │  ├─ AuthController.java             登录 / 退出
-   │  │  ├─ DashboardController.java        数据看板统计
-   │  │  ├─ CompanionController.java        陪玩账号增删改查
-   │  │  ├─ OrderController.java            下单 / 接单 / 完成 / 取消
-   │  │  ├─ ReviewController.java           评价
-   │  │  ├─ SettlementController.java       结算
-   │  │  └─ ApiController.java              JSON 接口
-   │  ├─ dto/CompanionCard.java             页面展示对象
-   │  ├─ model                           实体与枚举
-   │  │  ├─ User.java / Role.java
-   │  │  ├─ Companion.java
-   │  │  ├─ GameOrder.java / OrderStatus.java
-   │  │  ├─ Review.java
-   │  │  └─ Settlement.java
-   │  ├─ repository                       JPA 数据访问接口
-   │  └─ service
-   │     ├─ CompanionStatsService.java      评分 / 订单统计
-   │     ├─ SettlementService.java          结算规则（10% 抽成）
-   │     └─ DataInitializer.java            演示数据初始化
-   └─ resources
-      ├─ application.properties              端口、数据库、模板配置
-      ├─ templates                          登录 / 看板 / 陪玩 / 订单 / 评价 / 结算页面
-      └─ static/css/style.css               页面样式
-```
+| 功能 | 入口 | 角色 | 规则要点 |
+| --- | --- | --- | --- |
+| 登录 | `/login` | 全部 | SHA-256(salt+密码)；连续失败 5 次锁定 10 分钟；冻结账号禁止登录 |
+| 陪玩师列表 | `/companion` | 登录用户 | 按游戏筛选、按评分排序、分页 |
+| 陪玩师详情 | `/companion/detail?id=` | 登录用户 | 展示段位、单价、累计接单量、评价列表与评分分布 |
+| 下单 | `/order/create` → `/order/submit` | 玩家 | 至少提前 10 分钟；服务端校验上架状态；行锁 + 时段冲突检测；金额 = 服务价 + 2.00 平台费 |
+| 我的订单 | `/order/my` | 玩家 | 按状态筛选、分页 |
+| 订单动作 | `/order/action?op=` | 玩家/陪玩师 | `accept`/`start`/`finish`/`cancel`，条件更新防并发错乱 |
+| 提交评价 | `/review/submit` | 玩家 | 仅已完成订单、一单一评、1—5 星、内容 10—200 字 |
+| 查看评价 | `/review/view` | 登录用户 | 按陪玩师查看评价与星级分布 |
+| 管理后台 | `/admin/orders`、`/admin/reviews`、`/admin/stats` | 管理员（role=9） | 全量订单/评价、平台统计（订单数、完成率、成交额、平均评分） |
 
 ---
 
-## 九、常见问题
+## 六、已知限制
 
-1. **端口被占用（Port 8080 was already in use）**
-   修改 `src/main/resources/application.properties` 中的 `server.port=8080` 为其他端口（如 8090），重启后访问新端口。
+1. 未接入真实支付渠道，订单金额仅做业务记账；`platform_fee` 固定 2.00 元。
+2. 陪玩师审核（`audit_status`）无后台审核界面，仅通过 SQL 维护。
+3. 会话存于单机 `HttpSession`，多实例部署需引入集中式会话存储。
+4. 未实现文件上传（头像/资质图），陪玩师资料仅文本字段。
+5. 密码使用 SHA-256 加盐，未使用 BCrypt/Argon2 等慢哈希，生产环境需替换。
 
-2. **IDEA 无法识别项目 / 依赖飘红**
-   右键 `pom.xml` → **Maven → Reload project**；或在终端执行 `mvn -DskipTests package` 后再刷新。
+---
 
-3. **VS Code 无法运行 Java**
-   确认已安装 “Extension Pack for Java”，并在设置中配置 JDK 路径（见方式 3）。
+## 七、AI 工具使用声明
 
-4. **页面中文乱码**
-   项目所有文件均为 UTF-8；如控制台输出乱码，仅影响控制台显示，不影响网页。IDEA 可设置 **File Encodings → UTF-8**。
+- 使用的工具：**GitHub Copilot / 通义灵码（IDE 内 AI 补全）+ 对话式大模型辅助**。
+- 使用范围：语法补全、异常栈解释、JSP 片段骨架、SQL 语句草拟、测试用例清单头脑风暴、文档排版。
+- 架构方案、数据库表结构、业务规则（时段冲突、状态流转、评分约束）由本人确定，AI 产出均经人工修改与运行验证。
+- 详细留痕见 [AI_LOG.md](AI_LOG.md)：时间、工具、目的、提示要点、产出摘要、采纳与修改情况逐条记录。
 
-5. **想重新演示一遍**
-   停止项目，删除项目根目录下的 `data` 文件夹，再启动即可恢复初始示例数据。
+---
+
+## 八、分支与提交规范
+
+- 分支：`main` 为可运行主干，`dev` 为集成分支，`feature/功能名` 为功能分支，经 Pull Request 合入 `dev`，节点验收后由 `dev` 合入 `main`。
+- 提交信息格式：`类型(范围): 说明`，类型取 `feat / fix / refactor / docs / test / chore`。
+- 里程碑标签：`v0.1` 需求冻结、`v0.2` 架构评审通过、`v0.5` 中期版本、`v1.0` 答辩版本。
