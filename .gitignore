@@ -1,4 +1,4 @@
-# ---- Maven / Java ----
+# ---- Maven / Java 构建产物 ----
 target/
 *.class
 *.jar
@@ -6,7 +6,12 @@ target/
 out/
 build/
 
-# ---- IDE（不提交个人配置） ----
+# ---- 本地 H2 数据库文件（运行时生成，不提交） ----
+data/
+*.mv.db
+*.trace.db
+
+# ---- IDE 个人配置 ----
 .idea/
 *.iml
 *.ipr
@@ -17,18 +22,16 @@ build/
 .project
 nbproject/
 
-# ---- 本地敏感配置与密钥（严禁提交） ----
+# ---- 敏感配置（严禁提交） ----
 .env
-src/main/resources/db-local.properties
+application-local.properties
 *.jks
 *.keystore
 *.pem
 
-# ---- 本地数据库与日志 ----
+# ---- 日志 ----
 *.log
 logs/
-*.sql.bak
-dump/
 
 # ---- 操作系统 ----
 .DS_Store
