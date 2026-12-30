@@ -12,6 +12,7 @@ import com.example.gamecompanion.repository.GameOrderRepository;
 import com.example.gamecompanion.repository.ReviewRepository;
 import com.example.gamecompanion.repository.SettlementRepository;
 import com.example.gamecompanion.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +36,14 @@ public class DataInitializer implements CommandLineRunner {
     private final ReviewRepository reviewRepository;
     private final SettlementRepository settlementRepository;
 
+    /**
+     * 是否允许灌入演示数据：默认 true。
+     * 生产或联调时可设 gamepal.demo-data.enabled=false 关闭，
+     * 与「用户表非空则跳过」的双重判断一起，避免演示时重复初始化。
+     */
+    @Value("${gamepal.demo-data.enabled:true}")
+    private boolean demoDataEnabled;
+
     public DataInitializer(UserRepository userRepository,
                            CompanionRepository companionRepository,
                            GameOrderRepository orderRepository,
@@ -50,8 +59,14 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        if (userRepository.count() > 0) {
-            return; // 已有数据，无需初始化
+        // 条件一：显式关闭演示数据（application.properties 或启动参数）
+        if (!demoDataEnabled) {
+            System.out.println("演示数据初始化已关闭（gamepal.demo-data.enabled=false）。");
+            return;
+        }
+        // 条件二：库里已有用户则跳过，避免重复初始化
+        if (userRepository.count() > 0 || companionRepository.count() > 0) {
+            return;
         }
 
         // ============ 1. 创建登录账号（密码统一为 123456，仅用于教学演示） ============

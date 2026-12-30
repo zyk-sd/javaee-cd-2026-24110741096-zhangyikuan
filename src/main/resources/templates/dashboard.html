@@ -18,7 +18,8 @@
                     <span th:text="${'（' + me.role.label + '）'}">（角色）</span>
                 </p>
             </div>
-            <div class="head-meta">今天是 <span th:text="${#temporals.format(#temporals.createNow(), 'yyyy-MM-dd')}">2026-10-31</span></div>
+            <div class="head-meta">今天是 <span th:text="${#temporals.format(#temporals.createNow(), 'yyyy-MM-dd')}">2026-10-31</span>
+                <span class="muted">· 数据每 60 秒自动刷新（<span id="refreshTime">刚刚</span>）</span></div>
         </header>
 
         <div class="alert success" th:if="${msg}" th:text="${msg}"></div>
@@ -28,18 +29,18 @@
         <section class="stats-grid">
             <div class="stat-card">
                 <span class="stat-label">陪玩账号</span>
-                <strong th:text="${companionCount}">0</strong>
-                <em>其中在线 <span th:text="${onlineCount}">0</span> 个 · 玩家 <span th:text="${playerCount}">0</span> 人</em>
+                <strong id="statCompanions" th:text="${companionCount}">0</strong>
+                <em>其中在线 <span id="statOnline" th:text="${onlineCount}">0</span> 个 · 玩家 <span th:text="${playerCount}">0</span> 人</em>
             </div>
             <div class="stat-card">
                 <span class="stat-label">订单总数</span>
-                <strong th:text="${totalOrders}">0</strong>
-                <em>待接单 <span th:text="${pendingCount}">0</span> 单 · 服务中 <span th:text="${acceptedCount}">0</span> 单</em>
+                <strong id="statOrders" th:text="${totalOrders}">0</strong>
+                <em>待接单 <span id="statPending" th:text="${pendingCount}">0</span> 单 · 服务中 <span id="statAccepted" th:text="${acceptedCount}">0</span> 单</em>
             </div>
             <div class="stat-card">
                 <span class="stat-label">平均评分</span>
-                <strong th:text="${avgRating}">0.0</strong>
-                <em>共 <span th:text="${reviewCount}">0</span> 条评价 · 满分 5.0</em>
+                <strong id="statRating" th:text="${avgRating}">0.0</strong>
+                <em>共 <span id="statReviews" th:text="${reviewCount}">0</span> 条评价 · 满分 5.0</em>
             </div>
             <div class="stat-card">
                 <span class="stat-label">已完成流水</span>
@@ -164,5 +165,44 @@
         </section>
     </main>
 </div>
+
+<!-- 看板实时刷新：每 60 秒请求 /api/stats，只更新顶部四个指标，不刷新整页 -->
+<script th:inline="none">
+    (function () {
+        var REFRESH_MS = 60000;
+
+        function setText(id, value) {
+            var el = document.getElementById(id);
+            if (el && value !== undefined && value !== null) {
+                el.textContent = value;
+            }
+        }
+
+        function refresh() {
+            fetch('/api/stats', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+                .then(function (resp) { return resp.ok ? resp.json() : null; })
+                .then(function (data) {
+                    if (!data) { return; }
+                    setText('statCompanions', data.companionCount);
+                    setText('statOnline', data.onlineCompanionCount);
+                    setText('statOrders', data.orderCount);
+                    setText('statPending', data.pendingOrders);
+                    setText('statAccepted', data.acceptedOrders);
+                    setText('statRating', data.avgRating);
+                    setText('statReviews', data.reviewCount);
+                    var t = document.getElementById('refreshTime');
+                    if (t) {
+                        t.textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+                    }
+                })
+                .catch(function () { /* 网络异常静默失败，不打断演示 */ });
+        }
+
+        setInterval(refresh, REFRESH_MS);
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) { refresh(); }
+        });
+    })();
+</script>
 </body>
 </html>

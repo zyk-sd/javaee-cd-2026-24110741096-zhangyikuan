@@ -11,6 +11,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -29,32 +35,45 @@ public class GameOrder {
     private Long id;
 
     /** 订单编号，例如 GP202610310001 */
+    @NotBlank
     @Column(nullable = false, unique = true, length = 30)
     private String orderNo;
 
     /** 下单玩家 */
+    @NotNull
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "player_id")
     private User player;
 
     /** 被预约的陪玩账号 */
+    @NotNull
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "companion_id")
     private Companion companion;
 
     /** 服务时长（小时） */
+    @NotNull
+    @Min(1)
+    @Max(12)
     @Column(nullable = false)
     private Integer hours;
 
     /** 下单时的单价快照 */
+    @NotNull
+    @DecimalMin("0.01")
+    @Digits(integer = 8, fraction = 2)
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal unitPrice;
 
     /** 订单总金额 = 单价 × 时长 */
+    @NotNull
+    @DecimalMin("0.01")
+    @Digits(integer = 8, fraction = 2)
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal amount;
 
     /** 订单状态 */
+    @NotNull
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private OrderStatus status;
