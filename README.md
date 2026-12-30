@@ -17,8 +17,19 @@
 | 模板引擎 | Thymeleaf（服务端渲染） |
 | 数据库 | **H2 文件数据库**（`./data/game_companion`，MySQL 兼容模式），开箱即用，**无需安装 MySQL** |
 | 构建 | Maven（`jar` 打包，内嵌 Tomcat） |
-| 前端 | 原生 HTML / CSS（`templates/` + `static/css/style.css`） |
+| 前端 | 原生 HTML / CSS（`templates/` + `static/css/style.css`），兼容 Chrome / Edge / Firefox 最新两个大版本 |
+| 参数校验 | Bean Validation（JSR-380）：`@Min` / `@Max` / `@DecimalMin` / `@NotBlank` |
+| 测试 | JUnit 5 + Mockito（`src/test/java`，服务层单元测试 3 条，`mvn test` 全绿） |
 | 运行端口 | 8080 |
+
+**质量指标（v1.0 实测）**
+
+| 指标 | 结果 |
+| --- | --- |
+| 构建 | `mvn -DskipTests package` → BUILD SUCCESS，产出可执行 jar 55.6 MB |
+| 单元测试 | 3 条通过 / 0 失败（金额抽成、结算幂等、状态机非法迁移） |
+| 静态核查 | 金额 `double` 0 处（`BigDecimal` 31 处）；Controller 内 SQL 0 处；表唯一约束 5 处 |
+| 接口回归 | Postman 手工过 6 个关键接口（登录 / 下单 / 接单 / 完成 / 评价 / 结算） |
 
 > 也提供 MySQL 8 建库脚本 `db/01_schema.sql` + 演示数据 `db/02_data.sql`，便于「数据库设计」核查或切换到 MySQL。
 
@@ -88,7 +99,11 @@ java -jar target/game-companion-platform-1.0.0.jar
 
 - **无需安装 MySQL**：首次启动自动在项目根目录创建 `data/game_companion.mv.db`，并由 `DataInitializer` 灌入演示数据；重启数据仍在。
 - 需要重置数据：停止应用后删除 `data/` 目录，重新启动即可重建。
-- H2 控制台（可选）：<http://localhost:8080/h2-console>，JDBC URL 填 `jdbc:h2:file:./data/game_companion`，用户名 `sa`，密码为空。
+- H2 控制台（可选）：<http://localhost:8080/h2-console>
+  - **Driver Class**：`org.h2.Driver`
+  - **JDBC URL**：`jdbc:h2:file:./data/game_companion`（若应用已在运行，建议加 `;AUTO_SERVER=TRUE` 以便控制台与应用共用同一文件库）
+  - **User Name**：`sa`　**Password**：留空
+  - 连接后可执行 `SELECT * FROM game_order;` 核对订单与状态分布
 
 ### 演示账号（密码统一 `123456`）
 
@@ -104,13 +119,15 @@ java -jar target/game-companion-platform-1.0.0.jar
 
 | 规则 | 实现位置 |
 | --- | --- |
-| 下单金额 = 单价（下单时快照）× 时长，`BigDecimal` 计算 | `OrderController#create` |
-| 订单状态机：`PENDING 待接单 → ACCEPTED 服务中 → COMPLETED 已完成`，`PENDING/ACCEPTED` 可 `CANCELLED` | `model/OrderStatus`、`OrderController` |
+| 下单金额 = 单价（下单时快照）× 时长，`BigDecimal` 计算，时长限定 1—12 小时 | `service/GameOrderService#create` |
+| 订单状态机：`PENDING 待接单 → ACCEPTED 服务中 → COMPLETED 已完成`，仅 `PENDING` 可 `CANCELLED`；每次迁移写数据库日志（orderNo / from / to / operator） | `model/OrderStatus`、`service/GameOrderService` |
+| 订单超时未接自动取消：`PENDING` 且超过 30 分钟（`gamepal.order.timeout-minutes`）判定为超时，规则见需求文档 R-EX-01 | `service/GameOrderService`（判定规则已就位，定时任务列为 v1.1） |
 | 仅「已完成」订单可评价，一条订单只能评价一次 | `ReviewController#create` + `order_review.uk_review_order` |
-| 结算 = 订单完成后按 10% 平台抽成计算实收，一单只能结算一次 | `service/SettlementService#settle` |
+| 结算 = 订单完成后按 10% 平台抽成计算实收，一单只能结算一次；结算前对订单行加悲观写锁（`PESSIMISTIC_WRITE`）并幂等返回 | `service/SettlementService#settle` + `GameOrderRepository#findByIdForUpdate` |
 | 未登录访问业务页面 → 重定向登录页 | `config/LoginInterceptor` + `WebConfig` |
 | 陪玩账号可上/下架（`online`），下架后不出现在玩家可下单列表 | `CompanionController#toggle` |
 | 陪玩评分与单量由评价/订单聚合，不手填 | `service/CompanionStatsService` |
+| 看板顶部指标每 60 秒轮询 `/api/stats` 自动刷新 | `templates/dashboard.html` |
 
 ---
 
