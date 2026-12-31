@@ -26,7 +26,7 @@ public class User {
     @Column(nullable = false, unique = true, length = 50)
     private String username;
 
-    /** 登录密码（教学演示项目，直接明文保存；真实项目应使用 BCrypt 加密） */
+    /** 登录密码（BCrypt 哈希，60 字符；历史明文数据由 DataInitializer 启动时自动升级） */
     @Column(nullable = false, length = 100)
     private String password;
 

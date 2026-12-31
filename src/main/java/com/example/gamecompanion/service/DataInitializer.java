@@ -13,6 +13,7 @@ import com.example.gamecompanion.repository.ReviewRepository;
 import com.example.gamecompanion.repository.SettlementRepository;
 import com.example.gamecompanion.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +36,7 @@ public class DataInitializer implements CommandLineRunner {
     private final GameOrderRepository orderRepository;
     private final ReviewRepository reviewRepository;
     private final SettlementRepository settlementRepository;
+    private final PasswordEncoder passwordEncoder;
 
     /**
      * 是否允许灌入演示数据：默认 true。
@@ -48,17 +50,43 @@ public class DataInitializer implements CommandLineRunner {
                            CompanionRepository companionRepository,
                            GameOrderRepository orderRepository,
                            ReviewRepository reviewRepository,
-                           SettlementRepository settlementRepository) {
+                           SettlementRepository settlementRepository,
+                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.companionRepository = companionRepository;
         this.orderRepository = orderRepository;
         this.reviewRepository = reviewRepository;
         this.settlementRepository = settlementRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    /**
+     * 兼容升级：把历史遗留的明文密码逐条替换为 BCrypt 哈希。
+     * 幂等：已经是 $2a$/$2b$/$2y$ 开头的直接跳过，重启不会二次加密。
+     */
+    private void upgradeLegacyPasswords() {
+        int upgraded = 0;
+        for (User u : userRepository.findAll()) {
+            String p = u.getPassword();
+            boolean alreadyHashed = p != null
+                    && (p.startsWith("$2a$") || p.startsWith("$2b$") || p.startsWith("$2y$"));
+            if (!alreadyHashed) {
+                u.setPassword(passwordEncoder.encode(p == null ? "" : p));
+                userRepository.save(u);
+                upgraded++;
+            }
+        }
+        if (upgraded > 0) {
+            System.out.println("已将 " + upgraded + " 个明文密码升级为 BCrypt 哈希。");
+        }
     }
 
     @Override
     @Transactional
     public void run(String... args) {
+        // 第 0 步：无论是否灌演示数据，都先把历史明文密码升级为 BCrypt
+        upgradeLegacyPasswords();
+
         // 条件一：显式关闭演示数据（application.properties 或启动参数）
         if (!demoDataEnabled) {
             System.out.println("演示数据初始化已关闭（gamepal.demo-data.enabled=false）。");
@@ -70,13 +98,13 @@ public class DataInitializer implements CommandLineRunner {
         }
 
         // ============ 1. 创建登录账号（密码统一为 123456，仅用于教学演示） ============
-        User admin = userRepository.save(new User("admin", "123456", "平台管理员", Role.ADMIN, "13800000001"));
-        User player1 = userRepository.save(new User("player01", "123456", "小星", Role.PLAYER, "13800000002"));
-        User player2 = userRepository.save(new User("player02", "123456", "阿豪", Role.PLAYER, "13800000003"));
-        User c1User = userRepository.save(new User("companion01", "123456", "夜风", Role.COMPANION, "13800000004"));
-        User c2User = userRepository.save(new User("companion02", "123456", "小鹿", Role.COMPANION, "13800000005"));
-        User c3User = userRepository.save(new User("companion03", "123456", "阿凯", Role.COMPANION, "13800000006"));
-        User c4User = userRepository.save(new User("companion04", "123456", "糖糖", Role.COMPANION, "13800000007"));
+        User admin = userRepository.save(new User("admin", passwordEncoder.encode("123456"), "平台管理员", Role.ADMIN, "13800000001"));
+        User player1 = userRepository.save(new User("player01", passwordEncoder.encode("123456"), "小星", Role.PLAYER, "13800000002"));
+        User player2 = userRepository.save(new User("player02", passwordEncoder.encode("123456"), "阿豪", Role.PLAYER, "13800000003"));
+        User c1User = userRepository.save(new User("companion01", passwordEncoder.encode("123456"), "夜风", Role.COMPANION, "13800000004"));
+        User c2User = userRepository.save(new User("companion02", passwordEncoder.encode("123456"), "小鹿", Role.COMPANION, "13800000005"));
+        User c3User = userRepository.save(new User("companion03", passwordEncoder.encode("123456"), "阿凯", Role.COMPANION, "13800000006"));
+        User c4User = userRepository.save(new User("companion04", passwordEncoder.encode("123456"), "糖糖", Role.COMPANION, "13800000007"));
 
         // ============ 2. 创建陪玩账号 ============
         Companion nightWind = saveCompanion("夜风", "王者荣耀", "微信区", "荣耀王者",

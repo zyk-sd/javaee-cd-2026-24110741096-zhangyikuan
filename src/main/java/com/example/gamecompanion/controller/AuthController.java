@@ -3,6 +3,7 @@ package com.example.gamecompanion.controller;
 import com.example.gamecompanion.model.User;
 import com.example.gamecompanion.repository.UserRepository;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,10 +18,18 @@ import java.util.Optional;
 @Controller
 public class AuthController {
 
-    private final UserRepository userRepository;
+    /** 统一失败文案：不区分「账号不存在」与「密码错误」，避免账号枚举 */
+    private static final String LOGIN_FAILED = "用户名或密码错误";
 
-    public AuthController(UserRepository userRepository) {
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    /** 账号不存在时也跑一次 BCrypt 比对，让两条分支耗时接近，避免时序侧信道 */
+    private final String timingDummyHash;
+
+    public AuthController(UserRepository userRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.timingDummyHash = passwordEncoder.encode("__timing_dummy__");
     }
 
     /** 打开登录页；如果已经登录则直接回到首页 */
@@ -47,15 +56,19 @@ public class AuthController {
         String name = username == null ? "" : username.trim();
         Optional<User> userOpt = userRepository.findByUsername(name);
 
+        String rawPassword = password == null ? "" : password;
+
         if (userOpt.isEmpty()) {
-            model.addAttribute("error", "账号不存在，请检查用户名");
+            // 故意做一次等价耗时的比对，避免通过响应时间判断账号是否存在
+            passwordEncoder.matches(rawPassword, timingDummyHash);
+            model.addAttribute("error", LOGIN_FAILED);
             model.addAttribute("username", name);
             return "login";
         }
 
         User user = userOpt.get();
-        if (!user.getPassword().equals(password)) {
-            model.addAttribute("error", "密码错误，请重新输入");
+        if (!passwordEncoder.matches(rawPassword, user.getPassword())) {
+            model.addAttribute("error", LOGIN_FAILED);
             model.addAttribute("username", name);
             return "login";
         }
